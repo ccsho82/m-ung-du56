@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>멍두 스크리너</title>
+<meta name="claude:search" content="장마감 후 코스피·코스닥 종목 중 볼린저밴드가 좁아지는 스퀴즈 종목과 박스 돌파 종목을 골라 보여주는 모바일 화면 시안입니다. 후보 목록, 종목 검색, 종목별 캔들 차트와 박스, 목표가를 확인할 수 있습니다. 샘플 데이터로 만든 주식 스크리너 앱 시안입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Sans+KR:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* 레이아웃: 폰 폭 한 칼럼, 위에서 아래로 요약 → 목록 → 상세 */
+:root{--bg:#f2f4f7;--surface:#fff;--ink:#141a22;--muted:#5b6674;--line:#e1e6ec;--accent:#0b7a75;--up:#e03448;--down:#2f6bdc;--sq:#e6128a;--box:#c99700;--t1:#2563eb;--t2:#7c3aed;--chip:#e9edf2;
+--font-body:'Noto Sans KR',system-ui,sans-serif;--font-head:'IBM Plex Sans KR','Noto Sans KR',system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0d1116;--surface:#161c24;--ink:#e8edf3;--muted:#97a2af;--line:#252d37;--accent:#43c7bb;--up:#ff6b7b;--down:#6ea4ff;--sq:#ff4fa8;--box:#e8b923;--t1:#6aa0ff;--t2:#b394ff;--chip:#222a35}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0d1116;--surface:#161c24;--ink:#e8edf3;--muted:#97a2af;--line:#252d37;--accent:#43c7bb;--up:#ff6b7b;--down:#6ea4ff;--sq:#ff4fa8;--box:#e8b923;--t1:#6aa0ff;--t2:#b394ff;--chip:#222a35}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--font-body);-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,input,select{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<style>
+.wrap{max-width:480px;margin:0 auto;padding:0 16px 40px}
+.app-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 0 12px}
+.app-head h1{margin:0;font:700 21px/1.2 var(--font-head);letter-spacing:-.01em}
+.asof{margin:2px 0 0;color:var(--muted);font-size:13px}
+.sample{font-size:12px;font-weight:700;color:var(--sq);border:1px solid var(--sq);border-radius:999px;padding:2px 10px;white-space:nowrap}
+.back{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:6px 0;color:var(--muted);cursor:pointer;font-size:14px}
+</style>
+<header class="app-head">
+  <div>
+    <h1 id="ttl">멍두 스크리너</h1>
+    <p class="asof" id="asof">기준 12/18(금) 종가 · 샘플 데이터</p>
+  </div>
+  <span class="sample" id="badge">시안</span>
+</header>
+
+<section id="view-list">
+<style>
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.tile span{display:block;font-size:12px;color:var(--muted)}
+.tile b{display:block;font:700 24px/1.2 var(--font-head)}
+.tile.sq b{color:var(--sq)}.tile.brk b{color:var(--t1)}.tile.zone b{color:var(--accent)}
+.seg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;background:var(--chip);border-radius:12px;padding:4px;margin-bottom:12px}
+.seg button{border:0;background:none;border-radius:9px;min-height:40px;font-weight:700;color:var(--muted);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tg{font-size:11px;border-radius:6px;padding:2px 8px;background:var(--chip);color:var(--muted)}
+.tg.good{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);font-weight:700}
+.tg.wide{background:color-mix(in srgb,var(--box) 22%,transparent);color:var(--ink);font-weight:700}
+.pill.zone{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.pill.wait{background:var(--chip);color:var(--muted)}
+.pill.near{background:var(--chip);color:var(--muted)}
+.pill.out{background:color-mix(in srgb,var(--down) 14%,transparent);color:var(--down)}
+.pill.pull{background:color-mix(in srgb,var(--t1) 16%,transparent);color:var(--t1)}
+.c-stats dd small{color:var(--muted);font-weight:400;font-size:11px}
+.tools{display:flex;gap:8px;margin-bottom:10px}
+.tools input{flex:1;min-width:0;height:42px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:0 12px}
+.tools select{height:42px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:0 8px;max-width:44%}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:var(--chip);border-radius:999px;padding:6px 13px;font-size:13px;cursor:pointer;min-height:34px}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cards{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.card{display:block;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.card:active{background:var(--chip)}
+.c-top{display:flex;justify-content:space-between;gap:10px}
+.nm{font:700 16px/1.3 var(--font-head)}
+.cd{display:block;color:var(--muted);font-size:12px}
+.px{text-align:right}
+.px b{display:block;font:700 16px/1.3 var(--font-head)}
+.chg{font-size:13px}.chg.u{color:var(--up)}.chg.d{color:var(--down)}
+.c-mid{display:flex;align-items:center;justify-content:space-between;margin:8px 0}
+.pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px}
+.pill.sq{background:color-mix(in srgb,var(--sq) 14%,transparent);color:var(--sq)}
+.pill.brk{background:color-mix(in srgb,var(--t1) 16%,transparent);color:var(--t1)}
+.pill.watch{background:var(--chip);color:var(--muted)}
+.c-stats{display:grid;grid-template-columns:1fr 1.3fr .9fr;gap:8px;margin:0}
+.c-stats dt{font-size:11px;color:var(--muted)}
+.c-stats dd{margin:0;font-size:13px;font-weight:500}
+.empty{padding:28px 0;text-align:center;color:var(--muted)}
+.foot{color:var(--muted);font-size:12px;margin-top:16px}
+</style>
+  <div class="seg" id="seg" role="group" aria-label="전략 선택">
+    <button type="button" data-s="mung" aria-pressed="true">스퀴즈</button>
+    <button type="button" data-s="pull" aria-pressed="false">눌림목</button>
+    <button type="button" data-s="watch" aria-pressed="false">감시</button>
+  </div>
+  <div class="tiles" id="tiles"></div>
+  <div class="tools">
+    <input id="q" type="search" placeholder="종목명 또는 코드 검색" autocomplete="off">
+    <select id="sort" aria-label="정렬">
+      <option value="prio">추천 순</option>
+      <option value="days">스퀴즈 지속일 순</option>
+      <option value="vol">거래량 배수 순</option>
+      <option value="room">목표가 여유 순</option>
+    </select>
+  </div>
+  <div class="chips" id="filters">
+    <button class="chip" data-f="all" aria-pressed="true">전체</button>
+    <button class="chip" data-f="sq" aria-pressed="false">스퀴즈 중</button>
+    <button class="chip" data-f="brk" aria-pressed="false">박스 돌파</button>
+    <button class="chip" data-f="watch" aria-pressed="false">관찰</button>
+  </div>
+  <ul class="cards" id="cards"></ul>
+  <p class="foot" id="foot-list"></p>
+</section>
+
+<section id="view-detail" hidden>
+<style>
+.d-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:2px 0 10px}
+.d-head h2{margin:0;font:700 20px/1.25 var(--font-head)}
+.d-px b{display:block;text-align:right;font:700 22px/1.2 var(--font-head)}
+.d-px .chg{display:block;text-align:right}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+.layers{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.layers .chip{padding:4px 10px;font-size:12px;min-height:30px}
+.readout{min-height:20px;font-size:12px;color:var(--muted);margin:0 0 2px}
+.maline{display:flex;flex-wrap:wrap;gap:4px 12px;min-height:18px;font-size:12px;color:var(--ink);margin:0 0 6px}
+.maline .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+.chart-box{position:relative}
+#cv{display:block;width:100%;height:360px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.zoombar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}
+.zoombar .chip{padding:4px 11px;font-size:13px;min-height:34px}
+.hint{font-size:11px;color:var(--muted);margin:6px 0 0}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:8px}
+.legend .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.legend i{display:inline-block;width:14px;height:0;border-top:2px solid;vertical-align:middle;margin-right:4px}
+.sum{margin:0 0 10px;font-size:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kv{background:var(--bg);border-radius:10px;padding:8px 10px}
+.kv span{display:block;font-size:11px;color:var(--muted)}
+.kv b{font:700 15px/1.3 var(--font-head)}
+.kv small{color:var(--muted);font-weight:400;font-size:12px}
+.kv.t1 b{color:var(--t1)}.kv.t2 b{color:var(--t2)}
+.checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.checks li{display:flex;justify-content:space-between;gap:10px;font-size:13px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.checks li:last-child{border:0;padding:0}
+.ok{color:var(--accent);font-weight:700}.no{color:var(--muted)}
+h3{margin:0 0 8px;font:700 14px/1.3 var(--font-head)}
+</style>
+  <button class="back" id="back" type="button">← 목록으로</button>
+  <div class="d-head">
+    <div><h2 id="d-name"></h2><span class="cd" id="d-code"></span></div>
+    <div class="d-px"><b id="d-px" class="num"></b><span class="chg num" id="d-chg"></span></div>
+  </div>
+  <div class="panel">
+    <div class="layers" id="layers"></div>
+    <p class="readout num" id="readout">차트를 누르면 그날의 가격과 거래량이 보여요</p>
+    <p class="maline num" id="maline"></p>
+    <div class="chart-box"><canvas id="cv" role="img" aria-label="캔들 차트"></canvas></div>
+    <div class="zoombar" id="zoombar">
+      <button class="chip" data-z="in" type="button" aria-label="확대">＋ 확대</button>
+      <button class="chip" data-z="out" type="button" aria-label="축소">－ 축소</button>
+      <button class="chip" data-z="left" type="button" aria-label="과거로 이동">← 과거</button>
+      <button class="chip" data-z="right" type="button" aria-label="최근으로 이동">최근 →</button>
+      <button class="chip" data-z="30" type="button">30일</button>
+      <button class="chip" data-z="60" type="button">60일</button>
+      <button class="chip" data-z="120" type="button">120일</button>
+    </div>
+    <p class="hint">한 번 누르면 십자선이 생겨요. 이후 어디를 눌러도 십자선은 그 자리에 있고, 누른 채 끌면 끈 만큼만 움직여요. 십자선을 없애려면 다시 한 번 누르세요. 십자선이 없을 때 끌면 차트가 이동하고, 두 손가락으로 벌리면 확대돼요.</p>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div class="panel" id="watch-panel" hidden>
+    <h3>감시 분석 · 하락추세선 이탈</h3>
+    <p class="sum" id="w-sum"></p>
+    <div class="grid2" id="w-kv"></div>
+    <ul class="checks" id="w-checks" style="margin-top:10px"></ul>
+  </div>
+  <div class="panel" id="pull-panel" hidden>
+    <h3>눌림목 분석</h3>
+    <p class="sum" id="p-sum"></p>
+    <div class="grid2" id="p-kv"></div>
+    <ul class="checks" id="p-checks" style="margin-top:10px"></ul>
+  </div>
+  <div class="panel" id="mung-panel">
+    <h3>멍두 스퀴즈 분석</h3>
+    <p class="sum" id="d-sum"></p>
+    <div class="grid2" id="d-kv"></div>
+  </div>
+  <div class="panel" id="mung-checks">
+    <h3>조건 체크</h3>
+    <ul class="checks" id="d-checks"></ul>
+  </div>
+  <p class="foot">샘플 데이터 기반 시안입니다. 참고용이며 투자 조언이 아닙니다.</p>
+</section>
+</div>
+<script src="data.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

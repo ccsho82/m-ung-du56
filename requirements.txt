@@ -1,0 +1,4 @@
+finance-datareader
+pandas
+lxml
+requests

@@ -1,0 +1,11 @@
+{
+  "_설명": "숫자만 바꾸면 됩니다. 저장하면 다음 실행부터 적용돼요.",
+  "min_amount20_won": 1000000000,
+  "min_marcap_won": 0,
+  "min_bars": 250,
+  "keep_bars": 300,
+  "history_days": 560,
+  "exclude_name_keywords": ["스팩", "리츠"],
+  "exclude_preferred": true,
+  "workers": 6
+}
