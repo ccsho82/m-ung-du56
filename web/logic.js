@@ -459,16 +459,19 @@ function buildAll(){
   return SPECS.map((sp,idx)=>{
     const main=genBars(sp), bars=genHistory(sp,main[0]).concat(main), res=analyze(bars), full=genDates(bars.length);
     const dates=full.map(f=>f.slice(5).replace('-','/'));
-    return {id:idx+1,name:sp.name,code:sp.code,market:sp.market,bars,dates,full,res,sum:summarize(bars,res)};
+    const amt20=avgAmt(bars),cap=Math.round(bars[bars.length-1].c*(bars.slice(-20).reduce((a,b)=>a+b.v,0)/20)*(60+(sp.seed*37)%240));  // 시총은 샘플용 가상 값
+    return {id:idx+1,name:sp.name,code:sp.code,market:sp.market,bars,dates,full,res,amt20,cap,sum:summarize(bars,res)};
   });
 }
+// 최근 20일 평균 거래대금(원) = 종가×거래량 평균. 실제 체결대금과는 조금 다를 수 있음
+function avgAmt(bars){const w=bars.slice(-20);return w.reduce((a,b)=>a+b.c*b.v,0)/w.length}
 // 실제 데이터(data.js의 window.__DATA__)로 종목 목록 만들기. rows: [날짜,시가,고가,저가,종가,거래량]
 function buildFromData(d){
   return d.stocks.map((s,idx)=>{
     const bars=s.rows.map(r=>({o:r[1],h:r[2],l:r[3],c:r[4],v:r[5]}));
     const full=s.rows.map(r=>r[0]),dates=full.map(f=>f.slice(5).replace('-','/'));
     const res=analyze(bars);
-    return {id:idx+1,name:s.name,code:s.code,market:s.market,bars,dates,full,res,sum:summarize(bars,res)};
+    return {id:idx+1,name:s.name,code:s.code,market:s.market,bars,dates,full,res,amt20:s.amt20!=null?s.amt20:avgAmt(bars),cap:s.cap!=null?s.cap:null,sum:summarize(bars,res)};
   });
 }
 if(typeof module!=='undefined') module.exports={buildAll,buildFromData,analyze,summarize,SQ};

@@ -1,8 +1,11 @@
 (function(){
 const REAL=typeof window!=='undefined'&&!!window.__DATA__;
 const STOCKS=REAL?buildFromData(window.__DATA__):buildAll();
+let LOGSCALE=true;try{LOGSCALE=localStorage.getItem('scale')!=='lin'}catch(e){}
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n).toLocaleString('ko-KR');
+const won=n=>n==null?'–':n>=1e12?(n/1e12).toFixed(n>=1e13?0:1)+'조':n>=1e8?Math.round(n/1e8).toLocaleString('ko-KR')+'억':Math.round(n/1e4).toLocaleString('ko-KR')+'만';
+const capTxt=S=>`시총 ${won(S.cap)} · 20일 평균 거래대금 ${won(S.amt20)}`;
 const pct=(a,b)=>(a-b)/b*100;
 const sgn=v=>(v>0?'+':'')+v.toFixed(2)+'%';
 const STATUS={sq:'스퀴즈 중',brk:'박스 돌파',watch:'관찰'};
@@ -36,7 +39,7 @@ function card(S){
   tg.push(['',`거래량 ${m.vr.toFixed(1)}배`]);
   const t=(mg&&mg.hit1)?`<span class="chg u">${mg.hit2?'1·2차 달성':'달성'}</span> <small>${fmt(m.t1)}</small>`:m.t1?`${fmt(m.t1)} <span class="chg ${room(S)>=0?'u':'d'}">(${room(S)>=0?'+':''}${room(S).toFixed(1)}%)</span>`:'–';
   return `<li><a class="card" href="#s-${S.id}" data-id="${S.id}">
-    <div class="c-top"><div><b class="nm">${S.name}</b><span class="cd">${S.code} · ${S.market}</span></div>
+    <div class="c-top"><div><b class="nm">${S.name}</b><span class="cd">${S.code} · ${S.market}</span><span class="cd num">${capTxt(S)}</span></div>
     <div class="px num"><b>${fmt(m.close)}</b><span class="chg ${cls}">${sgn(m.chg)}</span></div></div>
     <div class="c-mid"><span class="pill ${m.status}">${pillText(S)}</span>${spark(S)}</div>
     <dl class="c-stats num"><div><dt>손절가</dt><dd>${mg?fmt(mg.stop):'–'}${mg?`<small> ${mg.src}</small>`:''}</dd></div><div><dt>1차 목표</dt><dd>${t}</dd></div><div><dt>손익비</dt><dd>${mg&&mg.rr!=null?mg.rr.toFixed(1)+' : 1':'–'}${mg&&mg.hit1&&mg.rr!=null?'<small> 2차 기준</small>':''}</dd></div></dl>
@@ -44,7 +47,7 @@ function card(S){
   </a></li>`;
 }
 const FILTERS={watch:[['all','전체'],['near','추세선 이탈 임박'],['out','추세선 막 이탈'],['tri','삼각수렴'],['tnear','삼각 돌파 임박'],['tbrk','삼각 돌파']],mung:[['all','전체'],['sq','스퀴즈 중'],['brk','박스 돌파'],['watch','관찰'],['ok','손절폭 5% 이내'],['cand','매수 후보']],pull:[['all','전체'],['new','신규 기준봉'],['wait','눌림 대기'],['pull','눌림 진행 중'],['zone','매수 구간'],['cand','매수 후보'],['out','손절 이탈']]};
-const SORTS={watch:[['prio','추천 순'],['dist','선까지 거리 순'],['vol','거래량 배수 순']],mung:[['prio','추천 순'],['days','스퀴즈 지속일 순'],['vol','거래량 배수 순'],['room','목표가 여유 순'],['risk','손절폭 작은 순']],pull:[['prio','바닥 가능성 순'],['near','손절선 가까운 순'],['rr','손익비 순']]};
+const SORTS={watch:[['prio','추천 순'],['dist','선까지 거리 순'],['vol','거래량 배수 순'],['amt','거래대금 큰 순'],['cap','시총 큰 순']],mung:[['prio','추천 순'],['days','스퀴즈 지속일 순'],['vol','거래량 배수 순'],['room','목표가 여유 순'],['risk','손절폭 작은 순'],['amt','거래대금 큰 순'],['cap','시총 큰 순']],pull:[['prio','바닥 가능성 순'],['near','손절선 가까운 순'],['rr','손익비 순'],['amt','거래대금 큰 순'],['cap','시총 큰 순']]};
 const FOOT={
   watch:'하락추세선 이탈 감시(샘플 데이터). 추세선 = 하락 중 스윙 고점 2개 이상을 잇는 직선(오차 1.2%). 막 이탈 = 종가가 선을 0.5% 넘게 올라선 지 5거래일 이내이고 아직 선 위. 이탈 임박 = 아직 선 아래 3% 이내. 하락 깊이 25% 이상, 112일선·224일선 아래 조건을 적용합니다. 이탈만으로는 매수 근거가 약해서 거래량 급증 양봉(기준봉)이 나오면 눌림목 탭으로 넘어갑니다. 삼각수렴 = 1차 상승(시작 고점이 직전 60일 최저가보다 30% 이상 높음) 뒤 15~60거래일 동안 위선(수평·하락)과 아래선(수평·상승)이 좁혀지고(폭이 시작의 60% 이하), 현재가가 112일선 위인 종목입니다. 모양은 대칭형·상승형·하락형으로 나누고, 위선을 종가로 0.5% 넘게 올라서면 돌파, 아래선을 종가로 깨면 감시에서 뺍니다. 매수는 돌파 후를 기준으로 보고 손절은 돌파봉 저가, 1차 목표는 직전 고점(없으면 삼각형 높이만큼), 2차는 그 위의 다음 목표입니다. 선은 자동 계산이라 직접 그으신 선과 다를 수 있고 모든 숫자는 실제 데이터로 조정할 예정입니다. 참고용이며 투자 조언이 아닙니다.',
   mung:'샘플 종목은 가상 데이터이며 실제 종목과 무관합니다. 스퀴즈·박스·목표가는 멍두타점지표 v2와 같은 규칙입니다. 손절가는 돌파 전에는 박스 시작 이후 실제 최저가, 돌파 후에는 돌파봉 종가이고, 종가가 그 아래로 마감하면 손절로 봅니다. 매수 후보 = 스퀴즈 중이거나 돌파 후(1차 목표 미달성) + 손절폭 1~5% + 손익비 2:1 이상. 1차 목표를 이미 넘긴 종목은 “달성”으로 표시하고 손익비는 2차 목표 기준입니다. 참고용이며 투자 조언이 아닙니다.',
@@ -56,10 +59,11 @@ if(REAL){
   FILTERS.mung=FILTERS.mung.filter(f=>f[0]!=='watch');
   const m=window.__DATA__.meta||{};
   const a=document.getElementById('asof'),b=document.getElementById('badge');
-  if(a)a.textContent='기준 '+(m.asof||'')+' 종가 · KRX 일봉'+(m.universe?` · ${m.universe.toLocaleString('ko-KR')}종목 분석, ${STOCKS.length}개 표시`:'');
+  if(a)a.textContent='기준 '+(m.asof||'')+' 종가 · KRX 일봉'+(m.updated?` · 업데이트 ${m.updated}`:'')+(m.universe?` · ${m.universe.toLocaleString('ko-KR')}종목 분석, ${STOCKS.length}개 표시`:'');
   if(b)b.textContent='실데이터';
   const f=document.querySelector('#view-detail .foot:last-child');if(f)f.textContent='전일 종가 기준 자동 분석 결과입니다. 참고용이며 투자 조언이 아닙니다.';
 }
+{const sb=document.getElementById('scale-btn');if(sb)sb.textContent=LOGSCALE?'눈금: 로그':'눈금: 선형'}
 function buildControls(){
   $('filters').innerHTML=FILTERS[strategy].map(([k,t],i)=>`<button class="chip" data-f="${k}" aria-pressed="${i===0}">${t}</button>`).join('');
   $('sort').innerHTML=SORTS[strategy].map(([k,t])=>`<option value="${k}">${t}</option>`).join('');
@@ -76,7 +80,7 @@ function pullCard(S){
   if(p.volAvgDown)tg.push('거래량 감소');if(p.bodyShrink)tg.push('몸통 축소');p.conf.forEach(c=>tg.push(c));
   const r1p=(p.r1-m.close)/m.close*100;
   return `<li><a class="card" href="#s-${S.id}" data-id="${S.id}">
-    <div class="c-top"><div><b class="nm">${S.name}</b><span class="cd">${S.code} · ${S.market}</span></div>
+    <div class="c-top"><div><b class="nm">${S.name}</b><span class="cd">${S.code} · ${S.market}</span><span class="cd num">${capTxt(S)}</span></div>
     <div class="px num"><b>${fmt(m.close)}</b><span class="chg ${cls}">${sgn(m.chg)}</span></div></div>
     <div class="c-mid"><span class="pill ${p.state}">${STATE_TXT[p.state]} · ${p.out?'손절선 아래 '+Math.abs(p.d).toFixed(1)+'%':'손절선 위 '+p.d.toFixed(1)+'%'}</span>${spark(S)}</div>
     <dl class="c-stats num"><div><dt>손절선</dt><dd>${fmt(p.stop)}<small> ${p.stopSrc}</small></dd></div><div><dt>1차 저항</dt><dd>${fmt(p.r1)} <span class="chg u">(+${r1p.toFixed(1)}%)</span></dd></div><div><dt>손익비</dt><dd>${rrTxt(p)}</dd></div></dl>
@@ -101,7 +105,7 @@ function triCard(S){
   if(w.shape==='하락형'&&!brk)tg.push(['','종가 돌파 확인 필요']);
   const mid=brk?`<div><dt>손절(돌파봉 저가)</dt><dd>${fmt(w.refStop)}${w.risk!=null?`<small> ${w.risk.toFixed(1)}%</small>`:''}</dd></div>`:`<div><dt>아래선(오늘)</dt><dd>${fmt(Math.round(w.lowNow))}</dd></div>`;
   return `<li><a class="card" href="#s-${S.id}" data-id="${S.id}">
-    <div class="c-top"><div><b class="nm">${S.name}</b><span class="cd">${S.code} · ${S.market}</span></div>
+    <div class="c-top"><div><b class="nm">${S.name}</b><span class="cd">${S.code} · ${S.market}</span><span class="cd num">${capTxt(S)}</span></div>
     <div class="px num"><b>${fmt(m.close)}</b><span class="chg ${cls}">${sgn(m.chg)}</span></div></div>
     <div class="c-mid"><span class="pill ${pc}">${pill}</span>${spark(S)}</div>
     <dl class="c-stats num"><div><dt>위선(오늘)</dt><dd>${fmt(Math.round(w.lineNow))}</dd></div>${mid}<div><dt>1차 목표</dt><dd>${fmt(w.r1)} <span class="chg u">(+${r1p.toFixed(1)}%)</span></dd></div></dl>
@@ -115,7 +119,7 @@ function watchCard(S){
   const tg=[`접점 ${w.touches}개`,out?`이탈일 거래량 ${w.vrB.toFixed(1)}배`:`거래량 ${w.vrB.toFixed(1)}배`];
   if(out&&w.vrB>=2)tg.unshift('거래량 동반');
   return `<li><a class="card" href="#s-${S.id}" data-id="${S.id}">
-    <div class="c-top"><div><b class="nm">${S.name}</b><span class="cd">${S.code} · ${S.market}</span></div>
+    <div class="c-top"><div><b class="nm">${S.name}</b><span class="cd">${S.code} · ${S.market}</span><span class="cd num">${capTxt(S)}</span></div>
     <div class="px num"><b>${fmt(m.close)}</b><span class="chg ${cls}">${sgn(m.chg)}</span></div></div>
     <div class="c-mid"><span class="pill ${out?'brk':'near'}">${pill}</span>${spark(S)}</div>
     <dl class="c-stats num"><div><dt>추세선(오늘)</dt><dd>${fmt(Math.round(w.lineNow))}</dd></div><div><dt>${out?'선 위':'선까지'}</dt><dd>${out?'+':''}${Math.abs(w.dist).toFixed(1)}%</dd></div><div><dt>참고 손절</dt><dd>${w.refStop!=null?fmt(w.refStop)+'<small> 이탈 후 최저가</small>':'–'}</dd></div></dl>
@@ -141,16 +145,16 @@ function renderList(){
   if(strategy==='watch'){
     list=STOCKS.filter(S=>S.sum.watch&&(filter==='all'||(filter==='tri'?S.sum.watch.kind==='tri':S.sum.watch.type===filter))&&hit(S));
     const WP={out:w=>w.ageB,tbrk:w=>w.ageB+0.5,tnear:w=>100+w.dist,near:w=>100+w.dist+0.5,tform:w=>200+w.dist};
-    key={prio:S=>WP[S.sum.watch.type](S.sum.watch),dist:S=>Math.abs(S.sum.watch.dist),vol:S=>-S.sum.watch.vrB};
+    key={prio:S=>WP[S.sum.watch.type](S.sum.watch),dist:S=>Math.abs(S.sum.watch.dist),vol:S=>-S.sum.watch.vrB,amt:S=>-(S.amt20||0),cap:S=>-(S.cap||0)};
     draw1=watchCard;
   }else if(strategy==='mung'){
     list=STOCKS.filter(S=>(!REAL||S.sum.status!=='watch')&&(filter==='all'||(filter==='ok'?(S.sum.mg&&S.sum.mg.ok):filter==='cand'?(S.sum.mg&&S.sum.mg.cand):S.sum.status===filter))&&hit(S));
     const prio={brk:0,sq:1,watch:2};
-    key={prio:S=>(S.sum.mg&&S.sum.mg.cand?-5000:0)+prio[S.sum.status]*1000+(S.sum.status==='brk'?S.sum.brkAgo:-S.sum.sqDays),days:S=>-S.sum.sqDays,vol:S=>-S.sum.vr,room:S=>-room(S),risk:S=>S.sum.mg&&S.sum.mg.risk!=null?S.sum.mg.risk:999};
+    key={prio:S=>(S.sum.mg&&S.sum.mg.cand?-5000:0)+prio[S.sum.status]*1000+(S.sum.status==='brk'?S.sum.brkAgo:-S.sum.sqDays),days:S=>-S.sum.sqDays,vol:S=>-S.sum.vr,room:S=>-room(S),risk:S=>S.sum.mg&&S.sum.mg.risk!=null?S.sum.mg.risk:999,amt:S=>-(S.amt20||0),cap:S=>-(S.cap||0)};
     draw1=card;
   }else{
     list=STOCKS.filter(S=>S.sum.pull&&(filter==='all'||(filter==='cand'?S.sum.pull.cand:filter==='new'?S.sum.pull.isNew:S.sum.pull.state===filter))&&hit(S));
-    key={prio:S=>(S.sum.pull.out?5000:0)+(S.sum.pull.cand?-500:0)-S.sum.pull.score*10+S.sum.pull.d/100,near:S=>S.sum.pull.out?999:S.sum.pull.d,rr:S=>S.sum.pull.rr==null?999:-S.sum.pull.rr};
+    key={prio:S=>(S.sum.pull.out?5000:0)+(S.sum.pull.cand?-500:0)-S.sum.pull.score*10+S.sum.pull.d/100,near:S=>S.sum.pull.out?999:S.sum.pull.d,rr:S=>S.sum.pull.rr==null?999:-S.sum.pull.rr,amt:S=>-(S.amt20||0),cap:S=>-(S.cap||0)};
     draw1=pullCard;
   }
   list.sort((a,b)=>key[sort](a)-key[sort](b));
@@ -176,12 +180,12 @@ const LAYERS=[
   {k:'ma5',n:'5일',col:'#e5383b',on:true},{k:'ma10',n:'10일',col:'#fa8072',on:true},
   {k:'ma20',n:'20일',col:'#f08c00',on:true},{k:'ma56',n:'56일',col:'#8bc34a',on:true},
   {k:'ma112',n:'112일',col:'#2e9e4f',on:true},{k:'ma224',n:'224일',col:'#2f4fb3',on:true},
-  {k:'tl',n:'추세선',col:'#8a63d2',on:true},{k:'bb',n:'볼린저밴드',col:'#8a94a3',on:true},{k:'box',n:'박스·목표가',col:'#c99700',on:true},{k:'dot',n:'스퀴즈 표시',col:'#e6128a',on:true},{k:'pb',n:'지지·매수구간',col:'#0b7a75',on:true},{k:'ichi',n:'일목 구름대',col:'#7a8f6a',on:false}
+  {k:'tl',n:'추세선',col:'#8a63d2',on:true},{k:'bb',n:'볼린저밴드',col:'#8a94a3',on:true},{k:'box',n:'박스·목표가',col:'#c99700',on:true},{k:'dot',n:'스퀴즈 표시',col:'#e6128a',on:true},{k:'pb',n:'지지·매수구간',col:'#0b7a75',on:true},{k:'ichi',n:'일목 구름대',col:'#7a8f6a',on:false},{k:'fc',n:'예상선(참고)',col:'#0b7a75',on:false}
 ];
 let cur=null,sel=null,selY=null;
 function S0(){return cur&&cur.sum.pull}
 function legendUI(){
-  $('legend').innerHTML=LAYERS.slice(0,6).map(l=>`<span><i style="border-color:${l.col}"></i>${l.n}</span>`).join('')+(viewStrat()==='mung'?'<span><i style="border-color:var(--box)"></i>근거 박스</span>':viewStrat()==='pull'?'<span><b class="sw" style="background:var(--accent);opacity:.5"></b>매수 구간</span>':'')+(viewStrat()==='watch'?(cur.sum.watch.kind==='tri'?'<span><b class="sw" style="background:var(--ink)"></b>손절</span><span><b class="sw" style="background:var(--t1)"></b>1차</span><span><b class="sw" style="background:var(--t2)"></b>2차</span><span>(오른쪽 가격표 색)</span>':'<span><b class="sw" style="background:var(--ink)"></b>참고 손절</span><span>(오른쪽 가격표 색)</span>'):'<span><b class="sw" style="background:var(--ink)"></b>손절</span><span><b class="sw" style="background:var(--t1)"></b>1차</span><span><b class="sw" style="background:var(--t2)"></b>2차</span><span>(오른쪽 가격표 색)</span>')+(viewStrat()!=='mung'?(viewStrat()==='watch'&&cur.sum.watch.kind==='tri'?'<span><i style="border-color:#8a63d2"></i>삼각 위·아래선(○ 돌파일)</span>':'<span><i style="border-color:#8a63d2"></i>자동 추세선(○ 이탈일)</span>'):'')+(LAYERS.find(l=>l.k==='ichi').on?'<span><i style="border-color:#8d4b3a"></i>기준선</span><span><b class="sw" style="background:#d9363e;opacity:.5"></b>양운</span><span><b class="sw" style="background:#2e9e4f;opacity:.5"></b>음운</span>':'');
+  $('legend').innerHTML=LAYERS.slice(0,6).map(l=>`<span><i style="border-color:${l.col}"></i>${l.n}</span>`).join('')+(viewStrat()==='mung'?'<span><i style="border-color:var(--box)"></i>근거 박스</span>':viewStrat()==='pull'?'<span><b class="sw" style="background:var(--accent);opacity:.5"></b>매수 구간</span>':'')+(viewStrat()==='watch'?(cur.sum.watch.kind==='tri'?'<span><b class="sw" style="background:var(--ink)"></b>손절</span><span><b class="sw" style="background:var(--t1)"></b>1차</span><span><b class="sw" style="background:var(--t2)"></b>2차</span><span>(오른쪽 가격표 색)</span>':'<span><b class="sw" style="background:var(--ink)"></b>참고 손절</span><span>(오른쪽 가격표 색)</span>'):'<span><b class="sw" style="background:var(--ink)"></b>손절</span><span><b class="sw" style="background:var(--t1)"></b>1차</span><span><b class="sw" style="background:var(--t2)"></b>2차</span><span>(오른쪽 가격표 색)</span>')+(viewStrat()!=='mung'?(viewStrat()==='watch'&&cur.sum.watch.kind==='tri'?'<span><i style="border-color:#8a63d2"></i>삼각 위·아래선(○ 돌파일)</span>':'<span><i style="border-color:#8a63d2"></i>자동 추세선(○ 이탈일)</span>'):'')+(LAYERS.find(l=>l.k==='fc').on?'<span><i style="border-color:#0b7a75;border-top-style:dashed"></i>예상선(추세 연장·참고)</span>':'')+(LAYERS.find(l=>l.k==='ichi').on?'<span><i style="border-color:#8d4b3a"></i>기준선</span><span><b class="sw" style="background:#d9363e;opacity:.5"></b>양운</span><span><b class="sw" style="background:#2e9e4f;opacity:.5"></b>음운</span>':'');
 }
 const ONLY={box:'mung',dot:'mung',pb:'pull',tl:'watch'};
 const lyOK=k=>!ONLY[k]||ONLY[k]===viewStrat();
@@ -192,14 +196,20 @@ function layersUI(){
 }
 $('layers').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  const l=LAYERS.find(x=>x.k===b.dataset.k);l.on=!l.on;b.setAttribute('aria-pressed',String(l.on));if(l.k==='ichi'){legendUI();if(sel!=null){clearCross()}}readout();draw();
+  const l=LAYERS.find(x=>x.k===b.dataset.k);l.on=!l.on;b.setAttribute('aria-pressed',String(l.on));if(l.k==='fc'&&l.on){OFF=0;clampView()}if(l.k==='ichi'){legendUI();if(sel!=null){clearCross()}}readout();draw();
 });
 const tok=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-let N=90,OFF=0;const EXTRA=10,PAD_R=54,PAD_L=4,PAD_T=8,MIN_N=20,MAX_N=180;
+let N=90,OFF=0;const EXTRA=3,PAD_R=54,PAD_L=4,PAD_T=8,MIN_N=20,MAX_N=180;
 function clampView(){const len=cur?cur.bars.length:200;N=Math.max(MIN_N,Math.min(Math.min(MAX_N,len-60),Math.round(N)));OFF=Math.max(0,Math.min(len-N-1,Math.round(OFF)))}
-function extraBars(){return LAYERS.find(l=>l.k==='ichi').on?26:EXTRA}
+function extraBars(){return LAYERS.find(l=>l.k==='ichi').on?26:(LAYERS.find(l=>l.k==='fc').on&&OFF===0?FC_N+2:EXTRA)}
+const FC_N=10;
+// 참고용 예상선: 최근 20일 종가 추세(회귀 기울기)를 이어 그린 선 + 최근 20일 일간 변동성(σ)으로 만든 ±1σ 범위. 예측이 아니라 '지금 추세가 계속될 때의 대략적 범위'
+function fcalc(S){const b=S.bars,L=b.length;if(L<30)return null;const m=20,ys=[];for(let i=L-m;i<L;i++)ys.push(b[i].c);
+  const mx=(m-1)/2,my=ys.reduce((a,c)=>a+c,0)/m;let sxy=0,sxx=0;ys.forEach((y,i)=>{sxy+=(i-mx)*(y-my);sxx+=(i-mx)*(i-mx)});const sl=sxy/sxx;
+  const rt=[];for(let i=L-m+1;i<L;i++)rt.push(b[i].c/b[i-1].c-1);const mr=rt.reduce((a,c)=>a+c,0)/rt.length,sd=Math.sqrt(rt.reduce((a,c)=>a+(c-mr)*(c-mr),0)/rt.length);
+  const c0=b[L-1].c,pts=[];for(let k=1;k<=FC_N;k++){const mid=Math.max(c0+sl*k,c0*.3),w=c0*sd*Math.sqrt(k);pts.push({k,mid,hi:mid+w,lo:Math.max(mid-w,1)})}return {c0,sl,sd,pts}}
 function geom(cv){
-  const W=cv.clientWidth,H=cv.clientHeight,volH=Math.round(H*.2),bottom=18,gap=10;
+  const W=cv.clientWidth,H=cv.clientHeight,volH=Math.round(H*.17),bottom=18,gap=10;
   return {W,H,volH,priceH:H-volH-bottom-gap-PAD_T,gap,bottom,step:(W-PAD_L-PAD_R)/(N+extraBars()),s:cur.bars.length-OFF-N};
 }
 function draw(){
@@ -215,17 +225,29 @@ function draw(){
   for(let i=s;i<n;i++){lo=Math.min(lo,S.bars[i].l);hi=Math.max(hi,S.bars[i].h)}
   const vis=R.boxes.filter(b=>b.start<n&&(b.end>=s||(b.breakout!=null&&b.breakout>=s)));
   if(on('box'))vis.forEach(b=>{lo=Math.min(lo,b.low);hi=Math.max(hi,b.high);if(b.breakout!=null&&b.breakout>=s&&b.breakout<n){hi=Math.max(hi,b.t1,b.t2)}});
+  // 가격 범위: 증권플러스처럼 켜 둔 이평선·볼린저밴드·일목 선도 범위에 포함
+  ['5','10','20','56','112','224'].forEach(m=>{if(on('ma'+m)){const a=R['ma'+m];for(let i=s;i<n;i++)if(a[i]!=null){lo=Math.min(lo,a[i]);hi=Math.max(hi,a[i])}}});
+  if(on('bb'))for(let i=s;i<n;i++)if(R.upper[i]!=null&&R.lower[i]!=null){hi=Math.max(hi,R.upper[i]);lo=Math.min(lo,R.lower[i])}
+  if(on('ichi')){
+    for(let i=s;i<n;i++)if(R.kijun[i]!=null){lo=Math.min(lo,R.kijun[i]);hi=Math.max(hi,R.kijun[i])}
+    const lastI=S.bars.length-1,jE=Math.min(n-1+extraBars(),lastI+26);
+    for(let j=s;j<=jE;j++){const k=j-26;if(k>=0&&k<=lastI&&R.senA[k]!=null&&R.senB[k]!=null){lo=Math.min(lo,R.senA[k],R.senB[k]);hi=Math.max(hi,R.senA[k],R.senB[k])}}
+  }
+  const fc=on('fc')&&OFF===0?fcalc(S):null;
+  if(fc){fc.pts.forEach(p=>{hi=Math.max(hi,p.hi);lo=Math.min(lo,p.lo)})}
   const pbk=S.sum.pull&&on('pb')&&strategy==='pull'?S.sum.pull:null;
   if(pbk){lo=Math.min(lo,pbk.stop);hi=Math.max(hi,pbk.r1)}
   const wbk=S.sum.watch&&on('tl')&&strategy==='watch'?S.sum.watch:null;
   const wLine=wbk?wbk.ph+wbk.slope*(n-1-wbk.P):0;
   if(wbk){lo=Math.min(lo,wLine,wbk.refStop!=null?wbk.refStop:wLine,wbk.kind==='tri'?wbk.lowNow:wLine);hi=Math.max(hi,wLine);if(wbk.kind==='tri'&&wbk.type!=='tform')hi=Math.max(hi,wbk.r1)}
-  const padv=(hi-lo)*.05;lo-=padv;hi+=padv;
-  const Y=p=>PAD_T+(hi-p)/(hi-lo)*priceH;
+  lo=Math.max(lo,1);
+  const fw=LOGSCALE?Math.log:(v=>v),fi=LOGSCALE?Math.exp:(v=>v);
+  let flo=fw(lo),fhi=fw(hi);const padv=(fhi-flo)*.05;flo-=padv;fhi+=padv;lo=fi(flo);hi=fi(fhi);
+  const Y=p=>PAD_T+(fhi-fw(Math.max(p,1e-9)))/(fhi-flo)*priceH;
   g.font='11px "Noto Sans KR",sans-serif';g.textBaseline='middle';
   // 격자 + 가격 축
-  g.strokeStyle=line;g.lineWidth=1;g.fillStyle=mut;g.textAlign='left';
-  for(let k=0;k<=4;k++){const p=lo+(hi-lo)*k/4,y=Math.round(Y(p))+.5;g.beginPath();g.moveTo(PAD_L,y);g.lineTo(W-PAD_R,y);g.stroke();g.fillText(fmt(p),W-PAD_R+6,y)}
+  g.strokeStyle=line;g.lineWidth=1;g.fillStyle=mut;g.textAlign='left';const gridLbl=[];
+  for(let k=0;k<=4;k++){const p=fi(flo+(fhi-flo)*k/4),y=Math.round(Y(p))+.5;g.beginPath();g.moveTo(PAD_L,y);g.lineTo(W-PAD_R,y);g.stroke();gridLbl.push({txt:fmt(p),y})}
   // 스퀴즈 배경
   if(on('dot')){g.fillStyle=sqc;g.globalAlpha=.1;for(let i=s;i<n;i++)if(R.sq[i])g.fillRect(X(i)-step/2,PAD_T,step,priceH);g.globalAlpha=1}
   // 볼린저밴드
@@ -302,6 +324,12 @@ function draw(){
     g.strokeStyle=l.col;g.lineWidth=long?0.9:(l.k==='ma20'?2:1.3);g.globalAlpha=long?0.6:1;g.beginPath();let st=false;
     for(let i=s;i<n;i++){if(a[i]==null)continue;const x=X(i),y=Y(a[i]);st?g.lineTo(x,y):g.moveTo(x,y);st=true}g.stroke()});
   g.restore();g.globalAlpha=1;
+  // 참고용 예상선 (점선 + ±1σ 범위)
+  if(fc){g.save();g.beginPath();g.rect(PAD_L,PAD_T,W-PAD_L-PAD_R,priceH);g.clip();
+    const x0=X(n-1),y0=Y(fc.c0);g.beginPath();g.moveTo(x0,y0);fc.pts.forEach(p=>g.lineTo(X(n-1+p.k),Y(p.hi)));for(let q=fc.pts.length-1;q>=0;q--){const p=fc.pts[q];g.lineTo(X(n-1+p.k),Y(p.lo))}g.closePath();
+    g.fillStyle='#0b7a75';g.globalAlpha=.12;g.fill();g.globalAlpha=1;
+    g.setLineDash([5,4]);g.strokeStyle='#0b7a75';g.lineWidth=1.6;g.beginPath();g.moveTo(x0,y0);fc.pts.forEach(p=>g.lineTo(X(n-1+p.k),Y(p.mid)));g.stroke();g.setLineDash([]);
+    const e=fc.pts[fc.pts.length-1];g.fillStyle='#0b7a75';g.font='10px sans-serif';g.textAlign='right';g.fillText('참고용 ±1σ',X(n-1+e.k),Math.max(PAD_T+10,Y(e.hi)-4));g.restore()}
   // 캔들
   for(let i=s;i<n;i++){
     const b=S.bars[i],col=b.c>=b.o?up:dn,x=X(i),bw=Math.max(1,step*.66);
@@ -324,13 +352,14 @@ function draw(){
   tags.sort((a,b)=>a.y-b.y);let lastY=-99;
   g.textAlign='left';g.textBaseline='middle';
   tags.forEach(t=>{if(t.y-lastY<16)t.y=lastY+16;lastY=t.y;g.fillStyle=t.col;g.fillRect(W-PAD_R+2,t.y-8,PAD_R-3,16);g.fillStyle=t.col===ink?bgc:'#fff';g.fillText(t.txt,W-PAD_R+5,t.y)});
+  g.fillStyle=mut;gridLbl.forEach(l=>{if(!tags.some(t=>Math.abs(t.y-l.y)<10))g.fillText(l.txt,W-PAD_R+6,l.y)});
   // 선택선
   if(sel!=null&&selY!=null){
     const cx=Math.round(X(sel))+.5,cy=Math.round(Math.max(PAD_T,Math.min(vy0+volH,selY)))+.5;
     g.setLineDash([]);g.strokeStyle=ink;g.globalAlpha=.6;g.lineWidth=1;
     g.beginPath();g.moveTo(cx,PAD_T);g.lineTo(cx,vy0+volH);g.moveTo(PAD_L,cy);g.lineTo(W-PAD_R,cy);g.stroke();g.globalAlpha=1;
     let lab=null;
-    if(cy<=PAD_T+priceH)lab=fmt(hi-(cy-PAD_T)/priceH*(hi-lo));
+    if(cy<=PAD_T+priceH)lab=fmt(fi(fhi-(cy-PAD_T)/priceH*(fhi-flo)));
     else if(cy>=vy0)lab=fmt(vmax*(vy0+volH-cy)/volH);
     g.textBaseline='middle';
     if(lab){g.fillStyle=ink;g.fillRect(W-PAD_R+2,cy-8,PAD_R-3,16);g.fillStyle=bgc;g.textAlign='left';g.fillText(lab,W-PAD_R+5,cy)}
@@ -395,6 +424,8 @@ $('zoombar').addEventListener('click',e=>{
   if(a==='in')zoom(0.75);else if(a==='out')zoom(1.35);
   else if(a==='left')setView(N,OFF+Math.max(3,Math.round(N/4)));
   else if(a==='right')setView(N,OFF-Math.max(3,Math.round(N/4)));
+  else if(a==='scale'){LOGSCALE=!LOGSCALE;try{localStorage.setItem('scale',LOGSCALE?'log':'lin')}catch(e){}b.textContent=LOGSCALE?'눈금: 로그':'눈금: 선형'}
+  else if(a==='tall'){const t=$('cv').classList.toggle('tall');b.textContent=t?'↕ 작게':'↕ 크게';if(t)setTimeout(()=>$('cv').scrollIntoView({block:'center',behavior:'smooth'}),30)}
   else setView(+a,0);
   sel=null;selY=null;readout();touchMode();draw();
 });
@@ -405,7 +436,7 @@ function renderDetail(S){
   const showPull=strategy==='pull'&&!!m.pull,showWatch=strategy==='watch'&&!!m.watch;
   $('mung-panel').hidden=showPull||showWatch;$('mung-checks').hidden=showPull||showWatch;
   $('ttl').textContent='종목 상세';
-  $('d-name').textContent=S.name;$('d-code').textContent=`${S.code} · ${S.market}`;
+  $('d-name').textContent=S.name;$('d-code').textContent=`${S.code} · ${S.market}`;$('d-meta').textContent=capTxt(S);
   $('d-px').textContent=fmt(m.close);const c=$('d-chg');c.textContent=sgn(m.chg);c.className='chg num '+(m.chg>=0?'u':'d');
   let sum='';
   if(m.status==='sq')sum=`스퀴즈 ${m.sqDays}일째입니다. 볼린저밴드 폭이 최근 120일 중 하위 ${Math.max(1,Math.round(m.rank))}% 구간이고, 종가가 20일선과 ${m.dev.toFixed(1)}% 이내로 붙어 있어요. 박스 ${fmt(m.box.low)}~${fmt(m.box.high)} 상단을 종가로 넘으면 1차 ${fmt(m.t1)}, 2차 ${fmt(m.t2)}이 목표가로 잡혀요.`;
