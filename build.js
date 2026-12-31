@@ -26,10 +26,12 @@ for (const s of raw.stocks) {
   try { sum = L.summarize(bars, L.analyze(bars)); } catch (e) { console.error('분석 오류', s.code, e.message); continue; }
   analyzed++;
   if (sum.pull || sum.watch || sum.status === 'sq' || sum.status === 'brk')
-    out.push({ code: s.code, name: s.name, market: s.market === 'KOSDAQ GLOBAL' ? 'KOSDAQ' : s.market, rows, amt });
+    out.push({ code: s.code, name: s.name, market: s.market === 'KOSDAQ GLOBAL' ? 'KOSDAQ' : s.market, rows, amt20: Math.round(amt), cap: s.marcap == null ? null : Math.round(s.marcap) });
 }
 out.sort((a, b) => (a.code < b.code ? -1 : 1));
-const meta = { asof, universe: analyzed, built_at: new Date().toISOString(), skipped: { stale: skipStale, lowAmount: skipAmt, short: skipShort } };
+const kst = new Date(new Date(raw.fetched_at || Date.now()).getTime() + 9 * 3600e3).toISOString();
+const updated = `${kst.slice(5, 7)}/${kst.slice(8, 10)} ${kst.slice(11, 16)}`;
+const meta = { asof, updated, universe: analyzed, built_at: new Date().toISOString(), skipped: { stale: skipStale, lowAmount: skipAmt, short: skipShort } };
 
 fs.rmSync('site', { recursive: true, force: true });
 fs.mkdirSync('site', { recursive: true });

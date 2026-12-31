@@ -105,6 +105,11 @@ def get_rows(code, start):
                 if o <= 0:      # 시가가 비어 있는 날은 종가로 대체
                     o = h = l = c
                 rows.append([pd.Timestamp(d).strftime("%Y-%m-%d"), o, max(h, o, c), min(l, o, c) if l > 0 else min(o, c), c, v])
+            # 장 마감(15:30) 직후 확정 전 값이 섞이지 않도록: 15:40 이전이면 오늘 날짜 봉은 제외
+            now = dt.datetime.now(KST)
+            if now.weekday() < 5 and (now.hour, now.minute) < (15, 40):
+                today = now.strftime("%Y-%m-%d")
+                rows = [r for r in rows if r[0] != today]
             return rows
         except Exception as e:  # noqa
             last = e
